@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RetroPlay Browser</string>
+    <string name="app_subtitle">متصفح الألعاب الكلاسيكية والحديثة</string>
+    <string name="url_hint">أدخل رابط موقع اللعبة (مثال: html5games.com)</string>
+    <string name="btn_open">فتح</string>
+    <string name="btn_settings">الإعدادات</string>
+    <string name="btn_reopen_session">إعادة فتح آخر جلسة</string>
+    <string name="section_favorites">المواقع المفضلة</string>
+    <string name="section_recent">آخر المواقع المفتوحة</string>
+    <string name="empty_favorites">لا توجد مواقع مفضلة بعد. اضغط ☆ أثناء التصفح للإضافة.</string>
+    <string name="empty_recent">سجل التصفح فارغ حالياً.</string>
+    <string name="nav_back">رجوع</string>
+    <string name="nav_forward">تقدم</string>
+    <string name="nav_reload">إعادة تحميل</string>
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_fullscreen">ملء الشاشة</string>
+    <string name="nav_game_settings">إعدادات اللعبة</string>
+    <string name="nav_controls">أدوات التحكم</string>
+    <string name="nav_tabs">التبويبات</string>
+    <string name="nav_favorite">المفضلة</string>
+</resources>

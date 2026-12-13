@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="gaming_bg">#0B0E14</color>
+    <color name="gaming_surface">#151B26</color>
+    <color name="gaming_surface_elevated">#1E2636</color>
+    <color name="gaming_accent">#00E5FF</color>
+    <color name="gaming_secondary">#7C4DFF</color>
+    <color name="gaming_text_primary">#F3F6FA</color>
+    <color name="gaming_text_secondary">#9AA5B4</color>
+    <color name="gaming_border">#283244</color>
+    <color name="gaming_warning">#FFB300</color>
+</resources>
