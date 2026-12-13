@@ -49,6 +49,19 @@ object DomInspectorScript {
                     }
                 }
 
+                var iframes = document.querySelectorAll('iframe[src]');
+                var gameIframeUrl = '';
+                for (var m = 0; m < iframes.length; m++) {
+                    var fsrc = iframes[m].getAttribute('src') || '';
+                    if (fsrc.indexOf('http') === 0 && fsrc.indexOf('google') === -1 && fsrc.indexOf('facebook') === -1) {
+                        gameIframeUrl = fsrc;
+                        break;
+                    }
+                }
+                if (gameIframeUrl && window.$JS_BRIDGE_NAME && window.$JS_BRIDGE_NAME.onGameIframeDetected) {
+                    window.$JS_BRIDGE_NAME.onGameIframeDetected(gameIframeUrl);
+                }
+
                 var payload = JSON.stringify({
                     pageUrl: window.location.href || '',
                     hasCanvas: hasCanvas,
@@ -68,7 +81,8 @@ object DomInspectorScript {
 }
 
 class DomInspectorBridge(
-    private val onSignalsReceived: (DomInspectionSignals) -> Unit
+    private val onSignalsReceived: (DomInspectionSignals) -> Unit,
+    private val onIframeDetected: ((String) -> Unit)? = null
 ) {
     @JavascriptInterface
     fun onDomInspected(jsonPayload: String) {
@@ -99,6 +113,13 @@ class DomInspectorBridge(
             )
         }.onSuccess { signals ->
             onSignalsReceived(signals)
+        }
+    }
+
+    @JavascriptInterface
+    fun onGameIframeDetected(iframeUrl: String) {
+        if (iframeUrl.isNotBlank()) {
+            onIframeDetected?.invoke(iframeUrl)
         }
     }
 }
