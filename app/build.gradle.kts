@@ -11,8 +11,8 @@ android {
         applicationId = "com.retroplay.browser"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-phase1"
+        versionCode = 2
+        versionName = "0.2.0-phase2"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -59,4 +59,5 @@ dependencies {
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.recyclerview)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.webkit)
 }
