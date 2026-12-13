@@ -45,6 +45,7 @@ class MainActivity : AppCompatActivity() {
     private val ruffleEngine = OfficialRuffleEngine()
     private val ruffleConfig = RuffleConfig(enabled = true)
     private val consoleLogs = ArrayDeque<String>()
+    private var detectedIframeUrl: String? = null
 
     private lateinit var favoritesAdapter: SiteEntryAdapter
     private lateinit var recentAdapter: SiteEntryAdapter
@@ -276,13 +277,25 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.addJavascriptInterface(
-            DomInspectorBridge { signals ->
-                runOnUiThread {
-                    val current = tabs.getOrNull(activeTabIndex) ?: return@runOnUiThread
-                    val result = detector.detectFromDomSignals(signals)
-                    updateTechBadge(current, result)
+            DomInspectorBridge(
+                onSignalsReceived = { signals ->
+                    runOnUiThread {
+                        val current = tabs.getOrNull(activeTabIndex) ?: return@runOnUiThread
+                        val result = detector.detectFromDomSignals(signals)
+                        updateTechBadge(current, result)
+                    }
+                },
+                onIframeDetected = { iframeUrl ->
+                    runOnUiThread {
+                        detectedIframeUrl = iframeUrl
+                        Toast.makeText(
+                            this,
+                            "تم رصد إطار لعبة داخلي — افتحه من إعدادات اللعبة",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
                 }
-            },
+            ),
             DomInspectorScript.JS_BRIDGE_NAME
         )
 
@@ -292,6 +305,7 @@ class MainActivity : AppCompatActivity() {
             onPageStartedCallback = { url ->
                 runOnUiThread {
                     consoleLogs.clear()
+                    detectedIframeUrl = null
                     binding.browserUrlInput.setText(url)
                     storage.saveLastSessionUrl(url)
                     tabs.getOrNull(activeTabIndex)?.let {
@@ -429,27 +443,44 @@ class MainActivity : AppCompatActivity() {
     private fun showGameSettingsDialog() {
         val session = tabs.getOrNull(activeTabIndex)
         val detection = session?.meta?.lastDetection
+        val iframeUrl = detectedIframeUrl
         val info = buildString {
             append("التقنية المكتشفة: ${detection?.techType?.displayNameAr ?: "غير محدد"}\n")
             append("مستوى الثقة: ${detection?.confidence?.labelAr ?: "-"}\n")
             append("السبب: ${detection?.reason ?: "لم يكتمل الفحص بعد"}\n\n")
+            if (!iframeUrl.isNullOrBlank()) {
+                append("تم رصد إطار لعبة داخلي جاهز للفتح المباشر.\n\n")
+            }
             if (detection?.techType == GameTechType.ADOBE_AIR) {
                 append("ملاحظة: معالج Adobe AIR سيتم بحثه وتفعيله في المرحلة الثالثة.\n\n")
             }
             append("وضع سطح المكتب (Desktop UA): ${if (storage.desktopUserAgent) "مفعل" else "معطل"}")
         }
 
-        AlertDialog.Builder(this)
+        val builder = AlertDialog.Builder(this)
             .setTitle("إعدادات اللعبة والصفحة")
             .setMessage(info)
-            .setPositiveButton("تبديل وضع سطح المكتب") { _, _ ->
+
+        if (!iframeUrl.isNullOrBlank()) {
+            builder.setPositiveButton("فتح إطار اللعبة مباشرة") { _, _ ->
+                openUrlInBrowser(iframeUrl)
+            }
+            builder.setNeutralButton("تبديل وضع سطح المكتب") { _, _ ->
                 storage.desktopUserAgent = !storage.desktopUserAgent
                 session?.webView?.let {
                     Html5WebViewConfigurator.configure(it, storage.desktopUserAgent)
                     it.reload()
                 }
             }
-            .setNeutralButton("مسح بيانات الموقع") { _, _ ->
+        } else {
+            builder.setPositiveButton("تبديل وضع سطح المكتب") { _, _ ->
+                storage.desktopUserAgent = !storage.desktopUserAgent
+                session?.webView?.let {
+                    Html5WebViewConfigurator.configure(it, storage.desktopUserAgent)
+                    it.reload()
+                }
+            }
+            builder.setNeutralButton("مسح بيانات الموقع") { _, _ ->
                 session?.webView?.clearCache(true)
                 Html5WebViewConfigurator.clearAllCookies {
                     runOnUiThread {
@@ -457,19 +488,21 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-            .setNegativeButton("سجل الأخطاء (Console)") { _, _ ->
-                val logText = if (consoleLogs.isEmpty()) {
-                    "لا توجد رسائل مسجلة في الـ Console حتى الآن."
-                } else {
-                    consoleLogs.joinToString("\n\n")
-                }
-                AlertDialog.Builder(this)
-                    .setTitle("سجل أخطاء Ruffle / الصفحة")
-                    .setMessage(logText)
-                    .setPositiveButton("إغلاق", null)
-                    .show()
+        }
+
+        builder.setNegativeButton("سجل الأخطاء (Console)") { _, _ ->
+            val logText = if (consoleLogs.isEmpty()) {
+                "لا توجد رسائل مسجلة في الـ Console حتى الآن."
+            } else {
+                consoleLogs.joinToString("\n\n")
             }
-            .show()
+            AlertDialog.Builder(this)
+                .setTitle("سجل أخطاء Ruffle / الصفحة")
+                .setMessage(logText)
+                .setPositiveButton("إغلاق", null)
+                .show()
+        }
+        builder.show()
     }
 
     private fun showAppSettingsDialog() {
