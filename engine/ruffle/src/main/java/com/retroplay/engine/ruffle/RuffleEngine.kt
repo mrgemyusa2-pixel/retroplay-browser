@@ -21,6 +21,31 @@ class OfficialRuffleEngine : RuffleEngine {
                 if (window.__retroplayRuffleInjected) return;
                 window.__retroplayRuffleInjected = true;
 
+                // Synchronous Flash plugin shim so inline page checks see Flash immediately
+                try {
+                    var flashMime = {
+                        type: "application/x-shockwave-flash",
+                        suffixes: "swf",
+                        description: "Shockwave Flash"
+                    };
+                    var flashPlugin = {
+                        name: "Shockwave Flash",
+                        description: "Shockwave Flash 32.0 r0",
+                        filename: "pepflashplayer.dll",
+                        length: 1,
+                        0: flashMime
+                    };
+                    flashMime.enabledPlugin = flashPlugin;
+                    var pluginsArr = [flashPlugin];
+                    pluginsArr["Shockwave Flash"] = flashPlugin;
+                    pluginsArr.namedItem = function(n) { return this[n] || null; };
+                    var mimesArr = [flashMime];
+                    mimesArr["application/x-shockwave-flash"] = flashMime;
+                    mimesArr.namedItem = function(n) { return this[n] || null; };
+                    Object.defineProperty(navigator, 'plugins', { get: function() { return pluginsArr; }, configurable: true });
+                    Object.defineProperty(navigator, 'mimeTypes', { get: function() { return mimesArr; }, configurable: true });
+                } catch (e) {}
+
                 window.RufflePlayer = window.RufflePlayer || {};
                 window.RufflePlayer.config = Object.assign({
                     publicPath: "$baseUrl",
