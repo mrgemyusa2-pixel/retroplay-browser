@@ -25,12 +25,12 @@ object Html5WebViewConfigurator {
         settings.builtInZoomControls = true
         settings.displayZoomControls = false
 
-        // Security hardening (Requirement 8)
+        // Security hardening (with compatibility for legacy http game assets)
         settings.allowFileAccess = false
         settings.allowContentAccess = false
         @Suppress("DEPRECATION")
         settings.saveFormData = false
-        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
 
         if (desktopUserAgent) {
             settings.userAgentString =
