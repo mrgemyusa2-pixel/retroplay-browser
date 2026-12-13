@@ -21,7 +21,12 @@ class OfficialRuffleEngine : RuffleEngine {
                 if (window.__retroplayRuffleInjected) return;
                 window.__retroplayRuffleInjected = true;
 
-                // Synchronous Flash plugin shim so inline page checks see Flash immediately
+                // Prevent MzBrowser ReferenceError on 7road/Wartune pages
+                if (typeof window.MzBrowser === 'undefined') {
+                    window.MzBrowser = { isMzBrowser: function() { return false; } };
+                }
+
+                // Synchronous Flash plugin shim
                 try {
                     var flashMime = {
                         type: "application/x-shockwave-flash",
@@ -52,6 +57,8 @@ class OfficialRuffleEngine : RuffleEngine {
                     autoplay: "on",
                     unmuteOverlay: "visible",
                     allowScriptAccess: true,
+                    warnOnUnsupportedContent: true,
+                    logLevel: "warn",
                     letterbox: "on",
                     openUrlMode: "allow"
                 }, window.RufflePlayer.config || {});
