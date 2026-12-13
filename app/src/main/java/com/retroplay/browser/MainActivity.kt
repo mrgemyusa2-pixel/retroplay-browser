@@ -16,6 +16,9 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.retroplay.browser.data.BrowserStorage
 import com.retroplay.browser.databinding.ActivityMainBinding
 import com.retroplay.browser.ui.SiteEntryAdapter
@@ -29,13 +32,18 @@ import com.retroplay.engine.html5.DomInspectorScript
 import com.retroplay.engine.html5.GameWebChromeClient
 import com.retroplay.engine.html5.GameWebViewClient
 import com.retroplay.engine.html5.Html5WebViewConfigurator
+import com.retroplay.engine.ruffle.OfficialRuffleEngine
+import com.retroplay.engine.ruffle.RuffleConfig
 import java.util.UUID
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var storage: BrowserStorage
+    private lateinit var assetLoader: WebViewAssetLoader
     private val detector = DefaultGameTechDetector()
+    private val ruffleEngine = OfficialRuffleEngine()
+    private val ruffleConfig = RuffleConfig(enabled = true)
 
     private lateinit var favoritesAdapter: SiteEntryAdapter
     private lateinit var recentAdapter: SiteEntryAdapter
@@ -57,6 +65,10 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         storage = BrowserStorage(this)
+        assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+
         setupHomeLists()
         setupListeners()
         setupBackNavigation()
@@ -73,7 +85,7 @@ class MainActivity : AppCompatActivity() {
         )
         recentAdapter = SiteEntryAdapter(
             onClick = { entry -> openUrlInBrowser(entry.url) },
-            onRemove = { /* Individual history removal optional; clear all in Settings */ }
+            onRemove = { }
         )
 
         binding.favoritesRecycler.layoutManager = LinearLayoutManager(this)
@@ -255,6 +267,13 @@ class MainActivity : AppCompatActivity() {
         val webView = WebView(this)
         Html5WebViewConfigurator.configure(webView, storage.desktopUserAgent)
 
+        val ruffleScript = ruffleEngine.buildInjectionScript(ruffleConfig)
+        if (ruffleScript.isNotBlank() &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+        ) {
+            WebViewCompat.addDocumentStartJavaScript(webView, ruffleScript, setOf("*"))
+        }
+
         webView.addJavascriptInterface(
             DomInspectorBridge { signals ->
                 runOnUiThread {
@@ -267,6 +286,8 @@ class MainActivity : AppCompatActivity() {
         )
 
         webView.webViewClient = GameWebViewClient(
+            assetLoader = assetLoader,
+            ruffleInjectionScript = ruffleScript,
             onPageStartedCallback = { url ->
                 runOnUiThread {
                     binding.browserUrlInput.setText(url)
@@ -404,9 +425,7 @@ class MainActivity : AppCompatActivity() {
             append("التقنية المكتشفة: ${detection?.techType?.displayNameAr ?: "غير محدد"}\n")
             append("مستوى الثقة: ${detection?.confidence?.labelAr ?: "-"}\n")
             append("السبب: ${detection?.reason ?: "لم يكتمل الفحص بعد"}\n\n")
-            if (detection?.techType == GameTechType.FLASH_SWF) {
-                append("ملاحظة: محرك Ruffle (Flash) سيتم دمجه في المرحلة الثانية.\n\n")
-            } else if (detection?.techType == GameTechType.ADOBE_AIR) {
+            if (detection?.techType == GameTechType.ADOBE_AIR) {
                 append("ملاحظة: معالج Adobe AIR سيتم بحثه وتفعيله في المرحلة الثالثة.\n\n")
             }
             append("وضع سطح المكتب (Desktop UA): ${if (storage.desktopUserAgent) "مفعل" else "معطل"}")
@@ -439,7 +458,7 @@ class MainActivity : AppCompatActivity() {
             "تبديل وضع سطح المكتب الافتراضي (${if (storage.desktopUserAgent) "مفعل" else "معطل"})",
             "مسح سجل التصفح",
             "مسح جميع ملفات تعريف الارتباط (Cookies)",
-            "حالة المحركات (المرحلة 1)"
+            "حالة المحركات (المرحلة 2)"
         )
         AlertDialog.Builder(this)
             .setTitle("إعدادات RetroPlay Browser")
@@ -465,10 +484,10 @@ class MainActivity : AppCompatActivity() {
                         AlertDialog.Builder(this)
                             .setTitle("حالة المحركات")
                             .setMessage(
-                                "• محرك HTML5 / WebGL (WebView): مفعل (المرحلة 1)\n" +
-                                    "• نظام اكتشاف التقنية: مفعل (المرحلة 1)\n" +
-                                    "• محرك Ruffle Flash: قيد التحضير (المرحلة 2)\n" +
-                                    "• دعم Adobe AIR: قيد التحضير (المرحلة 3)\n" +
+                                "• محرك HTML5 / WebGL (WebView): مفعل\n" +
+                                    "• محرك Ruffle (Flash): مفعل (نسخة رسمية مدمجة)\n" +
+                                    "• نظام اكتشاف التقنية: مفعل\n" +
+                                    "• معالج Adobe AIR: قيد التحضير (المرحلة 3)\n" +
                                     "• لوحة التحكم الافتراضية: قيد التحضير (المرحلة 4)"
                             )
                             .setPositiveButton("حسناً", null)
