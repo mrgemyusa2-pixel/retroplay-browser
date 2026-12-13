@@ -8,6 +8,9 @@ import android.view.inputmethod.InputMethodManager
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
@@ -22,11 +25,13 @@ import androidx.webkit.WebViewFeature
 import com.retroplay.browser.data.BrowserStorage
 import com.retroplay.browser.databinding.ActivityMainBinding
 import com.retroplay.browser.ui.SiteEntryAdapter
+import com.retroplay.browser.ui.VirtualGamepadOverlay
 import com.retroplay.core.detector.DefaultGameTechDetector
 import com.retroplay.core.model.BrowserTab
 import com.retroplay.core.model.DetectionResult
 import com.retroplay.core.model.GameTechType
 import com.retroplay.core.model.SiteEntry
+import com.retroplay.engine.air.AndroidAirRuntimeHandler
 import com.retroplay.engine.html5.DomInspectorBridge
 import com.retroplay.engine.html5.DomInspectorScript
 import com.retroplay.engine.html5.GameWebChromeClient
@@ -41,9 +46,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var storage: BrowserStorage
     private lateinit var assetLoader: WebViewAssetLoader
+    private lateinit var gamepadOverlay: VirtualGamepadOverlay
+
     private val detector = DefaultGameTechDetector()
     private val ruffleEngine = OfficialRuffleEngine()
     private val ruffleConfig = RuffleConfig(enabled = true)
+    private val airHandler = AndroidAirRuntimeHandler()
     private val consoleLogs = ArrayDeque<String>()
     private var detectedIframeUrl: String? = null
 
@@ -70,6 +78,7 @@ class MainActivity : AppCompatActivity() {
         assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
+        gamepadOverlay = VirtualGamepadOverlay(this)
 
         setupHomeLists()
         setupListeners()
@@ -143,19 +152,92 @@ class MainActivity : AppCompatActivity() {
         binding.btnFullscreen.setOnClickListener { toggleManualFullscreen() }
         binding.btnExitFullscreen.setOnClickListener { exitAllFullscreen() }
         binding.btnGameSettings.setOnClickListener { showGameSettingsDialog() }
+
         binding.btnControls.setOnClickListener {
-            AlertDialog.Builder(this)
-                .setTitle("أدوات التحكم الافتراضية")
-                .setMessage(
-                    "لوحة التحكم الافتراضية (الماوس وWASD والأسهم) سيتم تفعيلها في المرحلة الرابعة.\n\n" +
-                        "ملاحظة: لوحة المفاتيح والماوس المتصلة عبر USB أو Bluetooth تعمل حالياً بشكل مباشر داخل الألعاب."
-                )
-                .setPositiveButton("حسناً", null)
-                .show()
+            if (gamepadOverlay.visibility == View.GONE) {
+                gamepadOverlay.visibility = View.VISIBLE
+                Toast.makeText(this, "تم إظهار لوحة التحكم (اضغط الزر مجدداً للتخصيص أو الإخفاء)", Toast.LENGTH_SHORT).show()
+            } else {
+                showControlsMenuDialog()
+            }
         }
 
         binding.btnFavoriteToggle.setOnClickListener { toggleCurrentFavorite() }
         binding.btnTabs.setOnClickListener { showTabsDialog() }
+    }
+
+    private fun showControlsMenuDialog() {
+        val options = arrayOf(
+            "إخفاء لوحة التحكم",
+            "وضع تحريك الأزرار (${if (gamepadOverlay.isEditMode) "مفعل - اضغط للإيقاف" else "معطل - اضغط للتفعيل"})",
+            "تعديل الحجم والشفافية"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("إعدادات لوحة التحكم")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> {
+                        gamepadOverlay.isEditMode = false
+                        gamepadOverlay.visibility = View.GONE
+                    }
+                    1 -> gamepadOverlay.isEditMode = !gamepadOverlay.isEditMode
+                    2 -> showGamepadAppearanceDialog()
+                }
+            }
+            .setNegativeButton("إغلاق", null)
+            .show()
+    }
+
+    private fun showGamepadAppearanceDialog() {
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 32, 48, 16)
+        }
+        val sizeLabel = TextView(this).apply {
+            text = "حجم الأزرار: ${(gamepadOverlay.getControlScale() * 100).toInt()}%"
+        }
+        val sizeSeek = SeekBar(this).apply {
+            max = 70
+            progress = ((gamepadOverlay.getControlScale() - 0.7f) * 100).toInt().coerceIn(0, 70)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                    val scale = 0.7f + (p / 100f)
+                    gamepadOverlay.setControlScale(scale)
+                    sizeLabel.text = "حجم الأزرار: ${(scale * 100).toInt()}%"
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+        }
+
+        val alphaLabel = TextView(this).apply {
+            text = "الشفافية: ${(gamepadOverlay.getControlAlpha() * 100).toInt()}%"
+            setPadding(0, 24, 0, 0)
+        }
+        val alphaSeek = SeekBar(this).apply {
+            max = 70
+            progress = ((gamepadOverlay.getControlAlpha() - 0.3f) * 100).toInt().coerceIn(0, 70)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                    val alpha = 0.3f + (p / 100f)
+                    gamepadOverlay.setControlAlpha(alpha)
+                    alphaLabel.text = "الشفافية: ${(alpha * 100).toInt()}%"
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+        }
+
+        layout.addView(sizeLabel)
+        layout.addView(sizeSeek)
+        layout.addView(alphaLabel)
+        layout.addView(alphaSeek)
+
+        AlertDialog.Builder(this)
+            .setTitle("تخصيص لوحة التحكم")
+            .setView(layout)
+            .setPositiveButton("تم", null)
+            .show()
     }
 
     private fun setupBackNavigation() {
@@ -229,6 +311,9 @@ class MainActivity : AppCompatActivity() {
         val session = tabs[activeTabIndex]
         val preDetection = detector.detectFromUrlAndMime(normalizedUrl)
         updateTechBadge(session, preDetection)
+        if (preDetection.techType == GameTechType.ADOBE_AIR) {
+            showAirGuidanceDialog(normalizedUrl)
+        }
         binding.browserUrlInput.setText(normalizedUrl)
         session.webView.loadUrl(normalizedUrl)
     }
@@ -244,6 +329,9 @@ class MainActivity : AppCompatActivity() {
         switchToTab(tabs.lastIndex)
         val preDetection = detector.detectFromUrlAndMime(initialUrl)
         updateTechBadge(session, preDetection)
+        if (preDetection.techType == GameTechType.ADOBE_AIR) {
+            showAirGuidanceDialog(initialUrl)
+        }
         webView.loadUrl(initialUrl)
     }
 
@@ -260,6 +348,16 @@ class MainActivity : AppCompatActivity() {
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
         )
+        binding.webViewHost.addView(
+            gamepadOverlay,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        gamepadOverlay.targetWebView = session.webView
+        session.webView.requestFocus()
+
         binding.browserUrlInput.setText(session.meta.url)
         updateFavoriteIcon(session.meta.url)
         session.meta.lastDetection?.let { updateTechBadge(session, it) }
@@ -267,6 +365,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildConfiguredWebView(): WebView {
         val webView = WebView(this)
+        webView.isFocusable = true
+        webView.isFocusableInTouchMode = true
         Html5WebViewConfigurator.configure(webView, storage.desktopUserAgent)
 
         val ruffleScript = ruffleEngine.buildInjectionScript(ruffleConfig)
@@ -283,6 +383,9 @@ class MainActivity : AppCompatActivity() {
                         val current = tabs.getOrNull(activeTabIndex) ?: return@runOnUiThread
                         val result = detector.detectFromDomSignals(signals)
                         updateTechBadge(current, result)
+                        if (result.techType == GameTechType.ADOBE_AIR) {
+                            showAirGuidanceDialog(result.detectedResourceUrls.firstOrNull())
+                        }
                     }
                 },
                 onIframeDetected = { iframeUrl ->
@@ -370,6 +473,16 @@ class MainActivity : AppCompatActivity() {
         return webView
     }
 
+    private fun showAirGuidanceDialog(detectedUrl: String?) {
+        val status = airHandler.checkRuntimeAvailability(this)
+        val msg = airHandler.buildGuidanceMessage(status, detectedUrl)
+        AlertDialog.Builder(this)
+            .setTitle("دعم Adobe AIR")
+            .setMessage(msg)
+            .setPositiveButton("حسناً", null)
+            .show()
+    }
+
     private fun recoverCrashedActiveTab() {
         val oldSession = tabs.getOrNull(activeTabIndex) ?: return
         val lastUrl = oldSession.meta.url
@@ -451,9 +564,6 @@ class MainActivity : AppCompatActivity() {
             if (!iframeUrl.isNullOrBlank()) {
                 append("تم رصد إطار لعبة داخلي جاهز للفتح المباشر.\n\n")
             }
-            if (detection?.techType == GameTechType.ADOBE_AIR) {
-                append("ملاحظة: معالج Adobe AIR سيتم بحثه وتفعيله في المرحلة الثالثة.\n\n")
-            }
             append("وضع سطح المكتب (Desktop UA): ${if (storage.desktopUserAgent) "مفعل" else "معطل"}")
         }
 
@@ -506,11 +616,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showAppSettingsDialog() {
+        val airStatus = airHandler.checkRuntimeAvailability(this)
+        val airLabel = if (airStatus is com.retroplay.engine.air.AirAvailabilityStatus.InstalledRuntimeFound) {
+            "متوفر (${airStatus.packageName})"
+        } else {
+            "غير مثبت على الجهاز"
+        }
+
         val options = arrayOf(
             "تبديل وضع سطح المكتب الافتراضي (${if (storage.desktopUserAgent) "مفعل" else "معطل"})",
             "مسح سجل التصفح",
             "مسح جميع ملفات تعريف الارتباط (Cookies)",
-            "حالة المحركات (المرحلة 2)"
+            "حالة المحركات (المرحلة 4)"
         )
         AlertDialog.Builder(this)
             .setTitle("إعدادات RetroPlay Browser")
@@ -539,8 +656,8 @@ class MainActivity : AppCompatActivity() {
                                 "• محرك HTML5 / WebGL (WebView): مفعل\n" +
                                     "• محرك Ruffle (Flash): مفعل (نسخة رسمية مدمجة)\n" +
                                     "• نظام اكتشاف التقنية: مفعل\n" +
-                                    "• معالج Adobe AIR: قيد التحضير (المرحلة 3)\n" +
-                                    "• لوحة التحكم الافتراضية: قيد التحضير (المرحلة 4)"
+                                    "• معالج Adobe AIR: مفعل ($airLabel)\n" +
+                                    "• لوحة التحكم الافتراضية + USB/BT: مفعلة"
                             )
                             .setPositiveButton("حسناً", null)
                             .show()
