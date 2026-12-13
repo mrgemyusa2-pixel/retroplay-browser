@@ -1,15 +1,18 @@
 package com.retroplay.engine.html5
 
 import android.graphics.Bitmap
-import android.net.Uri
 import android.os.Build
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.WebViewAssetLoader
 
 class GameWebViewClient(
+    private val assetLoader: WebViewAssetLoader? = null,
+    private val ruffleInjectionScript: String? = null,
     private val onPageStartedCallback: (url: String) -> Unit,
     private val onPageFinishedCallback: (url: String, title: String) -> Unit,
     private val onErrorCallback: (description: String, failingUrl: String) -> Unit,
@@ -17,11 +20,27 @@ class GameWebViewClient(
     private val onHttpsUpgrade: ((upgradedUrl: String) -> Unit)? = null
 ) : WebViewClient() {
 
+    override fun shouldInterceptRequest(
+        view: WebView?,
+        request: WebResourceRequest?
+    ): WebResourceResponse? {
+        val url = request?.url ?: return super.shouldInterceptRequest(view, request)
+        val response = assetLoader?.shouldInterceptRequest(url)
+        if (response != null) {
+            val headers = (response.responseHeaders ?: emptyMap()).toMutableMap()
+            headers["Access-Control-Allow-Origin"] = "*"
+            headers["Access-Control-Allow-Methods"] = "GET, OPTIONS"
+            headers["Access-Control-Allow-Headers"] = "*"
+            response.responseHeaders = headers
+            return response
+        }
+        return super.shouldInterceptRequest(view, request)
+    }
+
     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
         val uri = request?.url ?: return false
         val scheme = uri.scheme?.lowercase() ?: return false
 
-        // Enforce HTTPS by default when user/page requests HTTP
         if (scheme == "http") {
             val httpsUri = uri.buildUpon().scheme("https").build().toString()
             onHttpsUpgrade?.invoke(httpsUri)
@@ -29,7 +48,6 @@ class GameWebViewClient(
             return true
         }
 
-        // Only allow http/https navigation inside WebView
         return scheme != "https"
     }
 
@@ -43,6 +61,9 @@ class GameWebViewClient(
     override fun onPageFinished(view: WebView?, url: String?) {
         super.onPageFinished(view, url)
         if (view != null && !url.isNullOrBlank()) {
+            if (!ruffleInjectionScript.isNullOrBlank()) {
+                view.evaluateJavascript(ruffleInjectionScript, null)
+            }
             onPageFinishedCallback(url, view.title.orEmpty().ifBlank { url })
             view.evaluateJavascript(DomInspectorScript.INSPECTION_JS, null)
         }
@@ -70,6 +91,6 @@ class GameWebViewClient(
         if (didCrash) {
             onRendererCrashCallback()
         }
-        return true // Handled cleanly without crashing the whole app
+        return true
     }
 }
