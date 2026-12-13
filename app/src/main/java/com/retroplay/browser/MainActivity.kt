@@ -44,6 +44,7 @@ class MainActivity : AppCompatActivity() {
     private val detector = DefaultGameTechDetector()
     private val ruffleEngine = OfficialRuffleEngine()
     private val ruffleConfig = RuffleConfig(enabled = true)
+    private val consoleLogs = ArrayDeque<String>()
 
     private lateinit var favoritesAdapter: SiteEntryAdapter
     private lateinit var recentAdapter: SiteEntryAdapter
@@ -290,6 +291,7 @@ class MainActivity : AppCompatActivity() {
             ruffleInjectionScript = ruffleScript,
             onPageStartedCallback = { url ->
                 runOnUiThread {
+                    consoleLogs.clear()
                     binding.browserUrlInput.setText(url)
                     storage.saveLastSessionUrl(url)
                     tabs.getOrNull(activeTabIndex)?.let {
@@ -342,6 +344,12 @@ class MainActivity : AppCompatActivity() {
             },
             onExitFullscreen = {
                 exitCustomFullscreenOnly()
+            },
+            onConsoleLogCallback = { msg ->
+                runOnUiThread {
+                    if (consoleLogs.size >= 25) consoleLogs.removeFirst()
+                    consoleLogs.addLast(msg)
+                }
             }
         )
 
@@ -449,7 +457,18 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-            .setNegativeButton("إغلاق", null)
+            .setNegativeButton("سجل الأخطاء (Console)") { _, _ ->
+                val logText = if (consoleLogs.isEmpty()) {
+                    "لا توجد رسائل مسجلة في الـ Console حتى الآن."
+                } else {
+                    consoleLogs.joinToString("\n\n")
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("سجل أخطاء Ruffle / الصفحة")
+                    .setMessage(logText)
+                    .setPositiveButton("إغلاق", null)
+                    .show()
+            }
             .show()
     }
 
