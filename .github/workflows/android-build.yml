@@ -14,6 +14,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Download official Ruffle self-hosted
+        run: |
+          mkdir -p engine/ruffle/src/main/assets/ruffle
+          RUFFLE_URL=$(curl -s -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" https://api.github.com/repos/ruffle-rs/ruffle/releases?per_page=3 | python3 -c "import sys, json; releases=json.load(sys.stdin); print(next(a['browser_download_url'] for r in releases for a in r.get('assets',[]) if a['name'].endswith('-web-selfhosted.zip')))")
+          echo "Downloading $RUFFLE_URL"
+          curl -L "$RUFFLE_URL" -o /tmp/ruffle.zip
+          unzip -o /tmp/ruffle.zip -d engine/ruffle/src/main/assets/ruffle
+          rm -f /tmp/ruffle.zip
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
